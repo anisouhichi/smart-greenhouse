@@ -1,0 +1,69 @@
+# Environment variables and secrets (NEVER COMMIT)
+.env
+*.env
+!.env.example
+secrets.h
+!secrets.example.h
+serviceAccountKey.json
+!serviceAccountKey.example.json
+
+# Python & Virtual Environments
+.venv/
+venv/
+ENV/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Testing & Linting
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# PlatformIO & Embedded
+.pio/
+.pioenvs/
+.piolibdeps/
+
+# Node & Frontend
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+frontend/dist/
+frontend/build/
+
+# ML Artifacts (only tracked if explicitly curated)
+ml/models/*.joblib
+ml/models/*.pkl
+!ml/models/.gitkeep
+
+# Operating System & IDE
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*.swo
