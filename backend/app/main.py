@@ -1,10 +1,12 @@
 """FastAPI Application Entry Point for Smart Greenhouse Digital Twin."""
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import AsyncGenerator
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import RedirectResponse, FileResponse
 
 from backend.app.core.config import settings
 from backend.app.core.logging import logger
@@ -50,8 +52,21 @@ app.add_middleware(
 # Register API routers
 app.include_router(api_router)
 
+# Mount Frontend static distribution if present
+FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
-@app.get("/", include_in_schema=False)
-async def root_redirect() -> RedirectResponse:
-    """Redirect root path to interactive Swagger OpenAPI documentation."""
-    return RedirectResponse(url="/docs")
+if FRONTEND_DIST.is_dir():
+    app.mount("/assets", StaticFiles(directory=FRONTEND_DIST / "assets"), name="assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def serve_spa(full_path: str):
+        """Serve Single Page Application (SPA) index.html for client-side routing."""
+        file_path = FRONTEND_DIST / full_path
+        if file_path.is_file():
+            return FileResponse(file_path)
+        return FileResponse(FRONTEND_DIST / "index.html")
+else:
+    @app.get("/", include_in_schema=False)
+    async def root_redirect() -> RedirectResponse:
+        """Redirect root path to interactive Swagger OpenAPI documentation."""
+        return RedirectResponse(url="/docs")
