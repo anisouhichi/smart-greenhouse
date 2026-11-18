@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DeviceTelemetryPayload",
+  "description": "Telemetry reading published by ESP32 to /greenhouses/{greenhouse_id}/device/telemetry",
+  "type": "object",
+  "properties": {
+    "greenhouse_id": {
+      "type": "string",
+      "pattern": "^GH_[0-9]{3,}$",
+      "description": "Unique identifier of the greenhouse unit"
+    },
+    "temperature": {
+      "type": "number",
+      "minimum": -20.0,
+      "maximum": 70.0,
+      "description": "Ambient air temperature in degrees Celsius (°C)"
+    },
+    "air_humidity": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "description": "Relative air humidity in percent (% RH)"
+    },
+    "soil_humidity": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "description": "Calibrated soil moisture level in percent (%)"
+    },
+    "light_intensity": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 100000.0,
+      "description": "Approximated ambient light intensity in Lux"
+    },
+    "ventilation_angle": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 90,
+      "description": "Current physical angle of the servo ventilation louvers (0 to 90 degrees)"
+    },
+    "last_command_id": {
+      "type": ["string", "null"],
+      "description": "Identifier of the last executed command, or null if none"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC ISO-8601 timestamp from device NTP clock"
+    }
+  },
+  "required": [
+    "greenhouse_id",
+    "temperature",
+    "air_humidity",
+    "soil_humidity",
+    "light_intensity",
+    "ventilation_angle",
+    "timestamp"
+  ],
+  "additionalProperties": false
+}

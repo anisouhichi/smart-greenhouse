@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ActuatorCommandPayload",
+  "description": "Actuator dispatch command published by Backend Admin SDK to /greenhouses/{greenhouse_id}/commands/current",
+  "type": "object",
+  "properties": {
+    "command_id": {
+      "type": "string",
+      "description": "Unique command identifier (e.g. CMD_1731578400_01)"
+    },
+    "type": {
+      "type": "string",
+      "enum": ["SET_VENTILATION_ANGLE", "CALIBRATE_SERVO", "RESET_DEVICE"],
+      "description": "Target action type"
+    },
+    "target_angle": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 90,
+      "description": "Desired servo angle (0 closed, 90 fully open)"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC timestamp when the command was generated"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC timestamp after which device must consider command expired"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["PENDING", "PROCESSING", "ACKNOWLEDGED", "FAILED", "EXPIRED"],
+      "description": "Current lifecycle status of the command"
+    }
+  },
+  "required": [
+    "command_id",
+    "type",
+    "target_angle",
+    "created_at",
+    "status"
+  ],
+  "additionalProperties": false
+}

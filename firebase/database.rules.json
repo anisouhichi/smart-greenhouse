@@ -1,0 +1,44 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "greenhouses": {
+      "$greenhouse_id": {
+        "device": {
+          "telemetry": {
+            ".read": "auth != null",
+            ".write": "auth != null",
+            ".validate": "newData.hasChildren(['greenhouse_id', 'temperature', 'air_humidity', 'soil_humidity', 'light_intensity', 'ventilation_angle', 'timestamp']) && newData.child('greenhouse_id').val() === $greenhouse_id && newData.child('temperature').isNumber() && newData.child('air_humidity').isNumber() && newData.child('soil_humidity').isNumber() && newData.child('light_intensity').isNumber() && newData.child('ventilation_angle').isNumber()"
+          },
+          "status": {
+            ".read": "auth != null",
+            ".write": "auth != null",
+            ".validate": "newData.hasChildren(['greenhouse_id', 'status', 'timestamp']) && newData.child('greenhouse_id').val() === $greenhouse_id"
+          }
+        },
+        "commands": {
+          "current": {
+            ".read": "auth != null",
+            ".write": "auth != null && auth.token.admin === true",
+            ".validate": "newData.hasChildren(['command_id', 'type', 'target_angle', 'created_at', 'status']) && newData.child('target_angle').isNumber()"
+          },
+          "ack": {
+            ".read": "auth != null",
+            ".write": "auth != null",
+            ".validate": "newData.hasChildren(['command_id', 'applied_angle', 'status', 'acked_at']) && newData.child('applied_angle').isNumber()"
+          }
+        },
+        "twin": {
+          ".read": "auth != null",
+          ".write": "auth != null && auth.token.admin === true",
+          "state": {
+            ".validate": "newData.hasChildren(['greenhouse_id', 'temperature', 'air_humidity', 'soil_moisture', 'light_intensity', 'ventilation', 'mode', 'connection_status', 'last_sync'])"
+          },
+          "alerts": {
+            ".validate": "newData.isString() || newData.hasChildren() || newData.val() == null"
+          }
+        }
+      }
+    }
+  }
+}

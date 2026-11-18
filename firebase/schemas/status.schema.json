@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DeviceStatusPayload",
+  "description": "Heartbeat and diagnostics payload published by ESP32 to /greenhouses/{greenhouse_id}/device/status",
+  "type": "object",
+  "properties": {
+    "greenhouse_id": {
+      "type": "string",
+      "pattern": "^GH_[0-9]{3,}$"
+    },
+    "uptime_seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Total device uptime in seconds since last boot"
+    },
+    "wifi_rssi": {
+      "type": "integer",
+      "description": "Received Signal Strength Indicator (RSSI) in dBm"
+    },
+    "firmware_version": {
+      "type": "string",
+      "description": "Semantic firmware release version"
+    },
+    "clock_synchronized": {
+      "type": "boolean",
+      "description": "True if internal RTC was synchronized via NTP"
+    },
+    "free_heap_bytes": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Available ESP32 heap memory in bytes"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["ONLINE", "DEGRADED", "ERROR"],
+      "description": "Self-reported device operational status"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "greenhouse_id",
+    "uptime_seconds",
+    "firmware_version",
+    "status",
+    "timestamp"
+  ],
+  "additionalProperties": false
+}

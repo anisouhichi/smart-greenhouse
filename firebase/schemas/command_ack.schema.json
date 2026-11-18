@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ActuatorCommandAckPayload",
+  "description": "Acknowledgment receipt published by ESP32 to /greenhouses/{greenhouse_id}/commands/ack",
+  "type": "object",
+  "properties": {
+    "command_id": {
+      "type": "string",
+      "description": "Identifier matching the command being acknowledged"
+    },
+    "applied_angle": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 90,
+      "description": "Actual angle successfully applied to the servo"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["ACKNOWLEDGED", "FAILED", "REJECTED"],
+      "description": "Execution status of the actuation"
+    },
+    "error_message": {
+      "type": ["string", "null"],
+      "description": "Error details if status is FAILED or REJECTED"
+    },
+    "acked_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC timestamp when the physical action completed"
+    }
+  },
+  "required": [
+    "command_id",
+    "applied_angle",
+    "status",
+    "acked_at"
+  ],
+  "additionalProperties": false
+}

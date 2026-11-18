@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DigitalTwinStatePayload",
+  "description": "Complete digital twin synchronized state written by Backend to /greenhouses/{greenhouse_id}/twin/state",
+  "type": "object",
+  "properties": {
+    "greenhouse_id": {
+      "type": "string"
+    },
+    "temperature": {
+      "type": "number"
+    },
+    "air_humidity": {
+      "type": "number"
+    },
+    "soil_moisture": {
+      "type": "number"
+    },
+    "light_intensity": {
+      "type": "number"
+    },
+    "ventilation": {
+      "type": "object",
+      "properties": {
+        "requested_angle": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 90
+        },
+        "confirmed_angle": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 90
+        },
+        "status": {
+          "type": "string",
+          "enum": ["IDLE", "PENDING", "ACKNOWLEDGED", "FAILED", "EXPIRED"]
+        }
+      },
+      "required": ["requested_angle", "confirmed_angle", "status"],
+      "additionalProperties": false
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["AUTOMATIC", "MANUAL", "SIMULATION"]
+    },
+    "connection_status": {
+      "type": "string",
+      "enum": ["ONLINE", "STALE", "OFFLINE"]
+    },
+    "last_sync": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "active_alerts": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "predictions": {
+      "type": ["object", "null"]
+    }
+  },
+  "required": [
+    "greenhouse_id",
+    "temperature",
+    "air_humidity",
+    "soil_moisture",
+    "light_intensity",
+    "ventilation",
+    "mode",
+    "connection_status",
+    "last_sync"
+  ],
+  "additionalProperties": false
+}
