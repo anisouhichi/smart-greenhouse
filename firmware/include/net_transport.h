@@ -1,5 +1,5 @@
-#ifndef NETWORK_H
-#define NETWORK_H
+#ifndef NET_TRANSPORT_H
+#define NET_TRANSPORT_H
 
 #include <Arduino.h>
 #include "config.h"
@@ -31,4 +31,4 @@ bool sendStatusHeartbeat();
 bool pollPendingCommand(DeviceCommand& outCmd);
 bool sendCommandAck(const char* commandId, int appliedAngle, const char* status);
 
-#endif // NETWORK_H
+#endif // NET_TRANSPORT_H

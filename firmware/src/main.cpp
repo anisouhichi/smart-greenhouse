@@ -2,7 +2,7 @@
 #include "config.h"
 #include "sensors.h"
 #include "actuator.h"
-#include "network.h"
+#include "net_transport.h"
 
 // Task scheduling timestamps (asynchronous cooperative multitasking)
 static unsigned long lastTelemetryTime = 0;
