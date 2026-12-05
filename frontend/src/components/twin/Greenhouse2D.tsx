@@ -22,7 +22,7 @@ export const Greenhouse2D: React.FC<Greenhouse2DProps> = ({ twin, showLabels = t
   };
 
   return (
-    <div className={`relative w-full aspect-[16/10] max-h-[520px] bg-slate-900/90 rounded-2xl border border-slate-800 p-6 shadow-2xl overflow-hidden flex flex-col justify-between bg-gradient-to-b ${getAtmosphereGradient()}`}>
+    <div className={`relative w-full min-h-[320px] sm:aspect-[16/10] sm:max-h-[520px] bg-slate-900/90 rounded-2xl border border-slate-800 p-3 sm:p-6 shadow-2xl overflow-hidden flex flex-col justify-between gap-3 bg-gradient-to-b ${getAtmosphereGradient()}`}>
       {/* Simulation / Status Watermark Banner */}
       {twin.mode === 'SIMULATION' && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-semibold px-4 py-1 rounded-full uppercase tracking-wider backdrop-blur-md animate-pulse">

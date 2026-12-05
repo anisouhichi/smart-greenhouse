@@ -17,23 +17,22 @@ export const Analytics: React.FC = () => {
   const [range, setRange] = useState<string>('24h');
   const [data, setData] = useState<HistoricalReading[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isOfflinePreview, setIsOfflinePreview] = useState<boolean>(false);
 
-  // Generate realistic diurnal greenhouse cycles for historical charting
-  const generateRealisticHistory = (hours: number): HistoricalReading[] => {
+  // Offline fallback preview when backend is unreachable
+  const generateOfflinePreview = (hours: number): HistoricalReading[] => {
     const readings: HistoricalReading[] = [];
     const now = Date.now();
-    const intervalMs = (hours * 3600 * 1000) / 48; // 48 points across interval
+    const intervalMs = (hours * 3600 * 1000) / 48;
 
     for (let i = 48; i >= 0; i--) {
       const time = new Date(now - i * intervalMs);
       const hour = time.getHours() + time.getMinutes() / 60;
-
-      // Realistic diurnal solar cycle (peak at 14:00)
       const diurnalFactor = Math.sin(((hour - 8) / 24) * 2 * Math.PI);
-      const temp = 24 + 10 * Math.max(0, diurnalFactor) + (Math.random() - 0.5) * 1.2;
-      const humidity = 80 - 25 * Math.max(0, diurnalFactor) + (Math.random() - 0.5) * 2;
-      const soil = 60 - i * 0.15 + (Math.random() - 0.5) * 1;
-      const light = Math.max(0, 1000 * diurnalFactor) + (Math.random() - 0.5) * 50;
+      const temp = 24 + 10 * Math.max(0, diurnalFactor);
+      const humidity = 80 - 25 * Math.max(0, diurnalFactor);
+      const soil = 60 - i * 0.15;
+      const light = Math.max(0, 1000 * diurnalFactor);
       const vent = temp > 32 ? 90 : temp > 28 ? 45 : 0;
 
       readings.push({
@@ -52,15 +51,12 @@ export const Analytics: React.FC = () => {
     setIsLoading(true);
     try {
       const res = await greenhouseApi.getHistory(range);
-      if (res && res.length > 0) {
-        setData(res);
-      } else {
-        const hours = range === '1h' ? 1 : range === '6h' ? 6 : range === '7d' ? 168 : 24;
-        setData(generateRealisticHistory(hours));
-      }
+      setData(res);
+      setIsOfflinePreview(false);
     } catch {
       const hours = range === '1h' ? 1 : range === '6h' ? 6 : range === '7d' ? 168 : 24;
-      setData(generateRealisticHistory(hours));
+      setData(generateOfflinePreview(hours));
+      setIsOfflinePreview(true);
     } finally {
       setIsLoading(false);
     }
@@ -84,6 +80,11 @@ export const Analytics: React.FC = () => {
 
         {/* Range Selector */}
         <div className="flex items-center space-x-2">
+          {isOfflinePreview && (
+            <span className="px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+              OFFLINE PREVIEW
+            </span>
+          )}
           {['1h', '6h', '24h', '7d'].map((r) => (
             <button
               key={r}

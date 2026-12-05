@@ -1,11 +1,31 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useTwin } from '../context/TwinContext';
-import { OperatingMode } from '../types/greenhouse';
-import { Sliders, Shield, Gauge } from 'lucide-react';
+import { greenhouseApi } from '../services/api';
+import { CommandHistoryItem, OperatingMode } from '../types/greenhouse';
+import { Sliders, Shield, Gauge, History, AlertCircle } from 'lucide-react';
 
 export const EquipmentControl: React.FC = () => {
-  const { state, setMode, sendControlCommand } = useTwin();
+  const { state, setMode, sendControlCommand, error, clearError } = useTwin();
   const [targetAngle, setTargetAngle] = useState<number>(state.ventilation.confirmed_angle);
+  const [commandLog, setCommandLog] = useState<CommandHistoryItem[]>([]);
+
+  const loadCommandLog = useCallback(async () => {
+    try {
+      const items = await greenhouseApi.getCommandHistory(20);
+      setCommandLog(items);
+    } catch {
+      // Keep prior log when offline
+    }
+  }, []);
+
+  useEffect(() => {
+    loadCommandLog();
+  }, [loadCommandLog, state.ventilation.status, state.ventilation.confirmed_angle]);
+
+  const handleDispatch = async () => {
+    await sendControlCommand(targetAngle);
+    await loadCommandLog();
+  };
 
   const modes: { mode: OperatingMode; label: string; desc: string }[] = [
     {
@@ -32,9 +52,21 @@ export const EquipmentControl: React.FC = () => {
           Equipment Control & Mode Arbiter
         </h2>
         <p className="text-sm text-slate-400">
-          Supervise physical actuation lifecycle, enforce modes, and inspect hysteresis rules.
+          Supervise physical actuation lifecycle, enforce modes, and inspect command history.
         </p>
       </div>
+
+      {error && (
+        <div className="bg-red-500/15 border border-red-500/40 rounded-xl p-3.5 flex items-center justify-between text-xs font-mono text-red-300">
+          <div className="flex items-center space-x-2">
+            <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <button onClick={clearError} className="text-red-300 hover:text-white underline">
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Operating Mode Switcher */}
       <div className="bg-slate-900/80 rounded-2xl border border-slate-800 p-6 space-y-4">
@@ -75,7 +107,6 @@ export const EquipmentControl: React.FC = () => {
 
       {/* Actuator Override Slider & Hysteresis Status */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Left: Direct Servo Control */}
         <div className="bg-slate-900/80 rounded-2xl border border-slate-800 p-6 space-y-5">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold font-mono text-slate-200 flex items-center space-x-2">
@@ -85,6 +116,11 @@ export const EquipmentControl: React.FC = () => {
             {state.mode === 'AUTOMATIC' && (
               <span className="text-[10px] font-mono text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded-full">
                 AUTO Active (Manual override switches to MANUAL)
+              </span>
+            )}
+            {state.mode === 'SIMULATION' && (
+              <span className="text-[10px] font-mono text-red-400 bg-red-500/10 border border-red-500/30 px-2 py-0.5 rounded-full">
+                LOCKED IN SIMULATION MODE
               </span>
             )}
           </div>
@@ -127,11 +163,13 @@ export const EquipmentControl: React.FC = () => {
             </div>
 
             <button
-              onClick={() => sendControlCommand(targetAngle)}
-              disabled={state.ventilation.status === 'PENDING'}
+              onClick={handleDispatch}
+              disabled={state.ventilation.status === 'PENDING' || state.mode === 'SIMULATION'}
               className="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:bg-slate-800 disabled:text-slate-600 text-slate-950 font-mono font-bold text-xs uppercase tracking-wider transition-all shadow-md shadow-sky-500/20"
             >
-              {state.ventilation.status === 'PENDING'
+              {state.mode === 'SIMULATION'
+                ? 'Blocked in SIMULATION Mode'
+                : state.ventilation.status === 'PENDING'
                 ? 'Actuation in Progress (Waiting for Device ACK)...'
                 : 'Transmit Actuator Command'}
             </button>
@@ -170,6 +208,59 @@ export const EquipmentControl: React.FC = () => {
             automatically halts autonomous actuator changes to prevent operating on unverified environmental conditions.
           </div>
         </div>
+      </div>
+
+      {/* Command Lifecycle Log */}
+      <div className="bg-slate-900/80 rounded-2xl border border-slate-800 p-6 space-y-4">
+        <h3 className="text-sm font-bold font-mono text-slate-200 flex items-center space-x-2">
+          <History className="w-4 h-4 text-emerald-400" />
+          <span>Actuator Command Lifecycle Log</span>
+        </h3>
+
+        {commandLog.length === 0 ? (
+          <div className="text-xs font-mono text-slate-500 bg-slate-950/60 p-4 rounded-xl border border-slate-800">
+            No actuator commands dispatched in this session yet.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs font-mono text-left">
+              <thead>
+                <tr className="border-b border-slate-800 text-slate-400 uppercase text-[10px]">
+                  <th className="py-2 px-3">Command ID</th>
+                  <th className="py-2 px-3">Target</th>
+                  <th className="py-2 px-3">Applied</th>
+                  <th className="py-2 px-3">Status</th>
+                  <th className="py-2 px-3">Dispatched At</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60 text-slate-200">
+                {commandLog.map((cmd) => (
+                  <tr key={cmd.command_id}>
+                    <td className="py-2 px-3 text-sky-300">{cmd.command_id}</td>
+                    <td className="py-2 px-3">{cmd.target_angle}°</td>
+                    <td className="py-2 px-3">{cmd.applied_angle !== null ? `${cmd.applied_angle}°` : '—'}</td>
+                    <td className="py-2 px-3">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] ${
+                          cmd.status === 'ACKNOWLEDGED'
+                            ? 'bg-emerald-500/15 text-emerald-400'
+                            : cmd.status === 'PENDING'
+                            ? 'bg-amber-500/15 text-amber-400'
+                            : 'bg-red-500/15 text-red-400'
+                        }`}
+                      >
+                        {cmd.status}
+                      </span>
+                    </td>
+                    <td className="py-2 px-3 text-slate-400">
+                      {new Date(cmd.timestamp).toLocaleTimeString()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

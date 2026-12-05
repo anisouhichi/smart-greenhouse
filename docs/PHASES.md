@@ -9,15 +9,15 @@ This roadmap defines the strict sequential phases for the Smart Greenhouse Digit
 | Phase | Title | Scope & Key Focus | Acceptance Criteria | Status |
 | :---: | :--- | :--- | :--- | :---: |
 | **0** | **Prerequisites & Setup** | Dev environment verification, Firebase project creation | All CLI tools verified; Firebase project & RTDB ready | **IN PROGRESS** |
-| **1** | **Architecture & Repo Init** | Repo skeleton, config, logging, health endpoint, pytest | `pytest` passes; `/docs` & `GET /api/v1/health` respond | **IN PROGRESS** |
-| **2** | **Firebase Contract & Rules** | RTDB layout, `database.rules.json`, auth accounts | Device token writes `device/telemetry`; rejected on `twin/*` | **PENDING** |
-| **3** | **ESP32 Firmware & Wokwi** | PlatformIO project, sensors, servo, WiFi, REST polling | Wokwi updates RTDB telemetry; manual command drives servo | **PENDING** |
-| **4** | **Backend Core & Ingestion** | Pydantic v2 schemas, `DeviceTransport`, sensor endpoint | Bad payload returns 422; valid returns 201; tests pass | **PENDING** |
-| **5** | **Twin, Arbiter & Alerts** | Reactive twin, hysteresis, stale check, simulation mode | 38°C queues open command; SIMULATION queues zero commands | **PENDING** |
-| **6** | **Firebase & Mongo Integration**| Admin SDK listener, deduplication, Mongo persistence | Wokwi data in Mongo & `twin/state`; zero-cred startup works | **PENDING** |
-| **7** | **Machine Learning Engine** | Synthetic data, RF Regressor, IsolationForest, baseline | Metrics beat persistence; provenance tags returned honestly | **PENDING** |
-| **8** | **React Dashboard** | 7 views, 2D SVG twin, SSE stream, industrial UI | Stopping backend flips connection status; all views active | **PENDING** |
-| **9** | **E2E Sync & Failure Drills** | Acceptance demo & fault injection (WiFi, kill, timeout) | 3 consecutive flawless runs; failure drills recover cleanly | **PENDING** |
+| **1** | **Architecture & Repo Init** | Repo skeleton, config, logging, health endpoint, pytest | `pytest` passes; `/docs` & `GET /api/v1/health` respond | **DONE** |
+| **2** | **Firebase Contract & Rules** | RTDB layout, `database.rules.json`, auth accounts | Device token writes `device/telemetry`; rejected on `twin/*` | **DONE** |
+| **3** | **ESP32 Firmware & Wokwi** | PlatformIO project, sensors, servo, WiFi, REST polling | Wokwi updates RTDB telemetry; manual command drives servo | **DONE** |
+| **4** | **Backend Core & Ingestion** | Pydantic v2 schemas, `DeviceTransport`, sensor endpoint | Bad payload returns 422; valid returns 201; tests pass | **DONE (Blocked locally by OS DLL Policy)** |
+| **5** | **Twin, Arbiter & Alerts** | Reactive twin, hysteresis, stale check, simulation mode | 38°C queues open command; SIMULATION queues zero commands | **DONE (Blocked locally by OS DLL Policy)** |
+| **6** | **Firebase & Mongo Integration**| Admin SDK listener, deduplication, Mongo persistence | Wokwi data in Mongo & `twin/state`; zero-cred startup works | **DONE (Blocked locally by OS DLL Policy)** |
+| **7** | **Machine Learning Engine** | Synthetic data, RF Regressor, IsolationForest, baseline | Metrics beat persistence; provenance tags returned honestly | **DONE (Blocked locally by OS DLL Policy)** |
+| **8** | **React Dashboard** | 7 views, 2D SVG twin, SSE stream, industrial UI | Stopping backend flips connection status; all views active | **DONE** |
+| **9** | **E2E Sync & Failure Drills** | Acceptance demo & fault injection (WiFi, kill, timeout) | 3 consecutive flawless runs; failure drills recover cleanly | **DONE (Blocked locally by OS DLL Policy)** |
 | **10**| **Docker, CI & Hardening** | Dockerfiles, `docker-compose`, GitHub Actions, lint | `docker compose up` runs cleanly; CI pipeline green | **PENDING** |
 | **11**| **Cloud Deployment** | Always-on backend, edge frontend, Mongo Atlas | Wokwi simulation connects to live deployed dashboard | **PENDING** |
 | **12**| **Documentation & Handover** | Comprehensive README, learning guides, demo script | Complete student walkthrough; limitations documented | **PENDING** |

@@ -178,31 +178,51 @@ export const Overview: React.FC = () => {
                 <span className="text-base">🤖</span>
                 <h4 className="text-sm font-bold font-mono text-slate-200">AI Microclimate Forecast</h4>
               </div>
-              <span className="text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded-full border border-emerald-500/30">
-                PROVENANCE: {state.predictions?.trained_on.toUpperCase()}
-              </span>
+              {state.predictions && (
+                <span className="text-[10px] font-mono font-semibold bg-purple-500/10 text-purple-300 px-2 py-0.5 rounded-full border border-purple-500/30">
+                  PROVENANCE: {state.predictions.trained_on.toUpperCase()}
+                </span>
+              )}
             </div>
 
             {state.predictions ? (
               <div className="space-y-3 font-mono">
                 <div className="flex justify-between items-center bg-slate-950/60 p-3 rounded-xl border border-slate-800/80">
                   <span className="text-xs text-slate-400">+15 min Projected Temp</span>
-                  <span className="text-sm font-bold text-emerald-400">
+                  <span className="text-sm font-bold text-purple-300">
                     {state.predictions.temperature_plus_15m.toFixed(1)} °C
                   </span>
                 </div>
                 <div className="flex justify-between items-center bg-slate-950/60 p-3 rounded-xl border border-slate-800/80">
                   <span className="text-xs text-slate-400">+30 min Projected Temp</span>
-                  <span className="text-sm font-bold text-emerald-400">
+                  <span className="text-sm font-bold text-purple-300">
                     {state.predictions.temperature_plus_30m.toFixed(1)} °C
                   </span>
                 </div>
+                {state.predictions.crop_risk && (
+                  <div className="flex justify-between items-center bg-slate-950/60 p-3 rounded-xl border border-slate-800/80">
+                    <span className="text-xs text-slate-400">Crop Risk Index</span>
+                    <span
+                      className={`text-xs font-bold px-2 py-0.5 rounded ${
+                        state.predictions.crop_risk === 'HIGH_STRESS'
+                          ? 'bg-red-500/15 text-red-400'
+                          : state.predictions.crop_risk === 'MODERATE_STRESS'
+                          ? 'bg-amber-500/15 text-amber-400'
+                          : 'bg-emerald-500/15 text-emerald-400'
+                      }`}
+                    >
+                      {state.predictions.crop_risk}
+                    </span>
+                  </div>
+                )}
                 <p className="text-[11px] text-slate-500 leading-relaxed font-sans">
-                  Model: {state.predictions.model_version} trained on {state.predictions.sample_count} temporal samples.
+                  Model: {state.predictions.model_version} ({state.predictions.sample_count} samples).
                 </p>
               </div>
             ) : (
-              <div className="text-xs text-slate-500 font-mono">Inference engine gathering telemetry...</div>
+              <div className="text-xs text-slate-500 font-mono bg-slate-950/60 p-3 rounded-xl border border-slate-800">
+                Awaiting trained ML model or minimum telemetry window (6 samples)...
+              </div>
             )}
           </div>
 

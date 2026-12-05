@@ -4,7 +4,7 @@ import { Greenhouse2D } from '../components/twin/Greenhouse2D';
 import { Cpu, Sliders } from 'lucide-react';
 
 export const DigitalTwinView: React.FC = () => {
-  const { state, sendControlCommand } = useTwin();
+  const { state, sendControlCommand, error, clearError } = useTwin();
   const [showLabels, setShowLabels] = useState(true);
   const [targetAngle, setTargetAngle] = useState<number>(state.ventilation.confirmed_angle);
 
@@ -40,6 +40,15 @@ export const DigitalTwinView: React.FC = () => {
 
       {/* Main Large Visual Stage */}
       <Greenhouse2D twin={state} showLabels={showLabels} />
+
+      {error && (
+        <div className="bg-red-500/15 border border-red-500/40 rounded-xl p-3 flex items-center justify-between text-xs font-mono text-red-300">
+          <span>{error}</span>
+          <button onClick={clearError} className="underline hover:text-white">
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Interactive Controls & Hardware Mapping Spec */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -124,8 +133,14 @@ export const DigitalTwinView: React.FC = () => {
                   <td className="py-2.5 px-3 font-bold">{state.temperature.toFixed(1)} °C</td>
                   <td className="py-2.5 px-3 text-slate-400">20.0°C – 35.0°C</td>
                   <td className="py-2.5 px-3">
-                    <span className="text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded text-[10px]">
-                      NOMINAL
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] ${
+                        state.temperature > 35.0 || state.temperature < 15.0
+                          ? 'text-red-400 bg-red-500/10'
+                          : 'text-emerald-400 bg-emerald-500/10'
+                      }`}
+                    >
+                      {state.temperature > 35.0 ? 'HIGH' : state.temperature < 15.0 ? 'LOW' : 'NOMINAL'}
                     </span>
                   </td>
                 </tr>
@@ -135,8 +150,14 @@ export const DigitalTwinView: React.FC = () => {
                   <td className="py-2.5 px-3 font-bold">{state.air_humidity.toFixed(1)} % RH</td>
                   <td className="py-2.5 px-3 text-slate-400">30.0% – 85.0%</td>
                   <td className="py-2.5 px-3">
-                    <span className="text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded text-[10px]">
-                      NOMINAL
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] ${
+                        state.air_humidity < 30.0 || state.air_humidity > 85.0
+                          ? 'text-amber-400 bg-amber-500/10'
+                          : 'text-emerald-400 bg-emerald-500/10'
+                      }`}
+                    >
+                      {state.air_humidity < 30.0 ? 'DRY' : state.air_humidity > 85.0 ? 'HUMID' : 'NOMINAL'}
                     </span>
                   </td>
                 </tr>
@@ -146,8 +167,14 @@ export const DigitalTwinView: React.FC = () => {
                   <td className="py-2.5 px-3 font-bold">{state.soil_moisture.toFixed(1)} %</td>
                   <td className="py-2.5 px-3 text-slate-400">&gt; 25.0%</td>
                   <td className="py-2.5 px-3">
-                    <span className="text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded text-[10px]">
-                      NOMINAL
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] ${
+                        state.soil_moisture < 25.0
+                          ? 'text-amber-400 bg-amber-500/10'
+                          : 'text-emerald-400 bg-emerald-500/10'
+                      }`}
+                    >
+                      {state.soil_moisture < 25.0 ? 'DRY' : 'NOMINAL'}
                     </span>
                   </td>
                 </tr>
@@ -157,8 +184,14 @@ export const DigitalTwinView: React.FC = () => {
                   <td className="py-2.5 px-3 font-bold">{Math.round(state.light_intensity)} Lux</td>
                   <td className="py-2.5 px-3 text-slate-400">&gt; 300 Lux</td>
                   <td className="py-2.5 px-3">
-                    <span className="text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded text-[10px]">
-                      NOMINAL
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] ${
+                        state.light_intensity < 300
+                          ? 'text-slate-300 bg-slate-800'
+                          : 'text-emerald-400 bg-emerald-500/10'
+                      }`}
+                    >
+                      {state.light_intensity < 300 ? 'LOW LIGHT' : 'NOMINAL'}
                     </span>
                   </td>
                 </tr>
@@ -168,8 +201,16 @@ export const DigitalTwinView: React.FC = () => {
                   <td className="py-2.5 px-3 font-bold">{state.ventilation.confirmed_angle}°</td>
                   <td className="py-2.5 px-3 text-slate-400">0° (Closed) – 90° (Open)</td>
                   <td className="py-2.5 px-3">
-                    <span className="text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded text-[10px]">
-                      SYNCED
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] ${
+                        state.ventilation.status === 'PENDING'
+                          ? 'text-amber-400 bg-amber-500/10'
+                          : state.ventilation.status === 'FAILED' || state.ventilation.status === 'EXPIRED'
+                          ? 'text-red-400 bg-red-500/10'
+                          : 'text-emerald-400 bg-emerald-500/10'
+                      }`}
+                    >
+                      {state.ventilation.status}
                     </span>
                   </td>
                 </tr>

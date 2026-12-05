@@ -26,16 +26,60 @@ export interface AlertItem {
   status: AlertStatus;
 }
 
+export type CropRiskLevel = 'OPTIMAL' | 'MODERATE_STRESS' | 'HIGH_STRESS';
+
+export interface BenchmarkMetrics {
+  cv_strategy?: string;
+  model_mae_temp_15m?: number;
+  model_rmse_temp_15m?: number;
+  model_r2_temp_15m?: number;
+  model_mae_temp_30m?: number;
+  model_mae_hum_15m?: number;
+  persistence_mae_temp_15m?: number;
+  persistence_rmse_temp_15m?: number;
+  beats_persistence_mae?: boolean;
+}
+
 export interface PredictionsPayload {
   temperature_plus_15m: number;
   temperature_plus_30m: number;
   humidity_plus_15m: number;
   humidity_plus_30m: number;
+  crop_risk?: CropRiskLevel | null;
   model_version: string;
   trained_on: 'synthetic' | 'real' | 'mixed';
   sample_count: number;
   is_synthetic: boolean;
+  benchmark?: BenchmarkMetrics | null;
   generated_at: string;
+}
+
+export interface CommandHistoryItem {
+  greenhouse_id: string;
+  command_id: string;
+  type: string;
+  target_angle: number;
+  status: ActuatorStatus;
+  timestamp: string;
+  expires_at: string | null;
+  applied_angle: number | null;
+  acked_at: string | null;
+}
+
+export interface SimulationScenarioResponse {
+  status: string;
+  simulated_state: TwinState;
+  hysteresis_decision: {
+    would_actuate: boolean;
+    target_angle: number;
+    reason: string;
+  };
+  warning: string;
+  applied_scenario: {
+    temperature_override?: number;
+    humidity_override?: number;
+    solar_radiation_factor?: number;
+  };
 }
 
 export interface TwinState {

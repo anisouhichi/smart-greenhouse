@@ -1,39 +1,37 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useTwin } from '../context/TwinContext';
+import { greenhouseApi } from '../services/api';
 import { AlertItem } from '../types/greenhouse';
-import { CheckCircle2, Check } from 'lucide-react';
+import { CheckCircle2, Check, RefreshCw } from 'lucide-react';
 
 export const AlertCenter: React.FC = () => {
   const { state, acknowledgeAlert } = useTwin();
   const [filter, setFilter] = useState<'ALL' | 'ACTIVE' | 'RESOLVED'>('ALL');
+  const [alerts, setAlerts] = useState<AlertItem[]>(state.active_alerts);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
 
-  // Realistic sample history combined with live alerts
-  const sampleAlerts: AlertItem[] = [
-    {
-      alert_id: 'ALT_1731580100',
-      type: 'TEMP_HIGH',
-      severity: 'WARNING',
-      sensor: 'DHT22',
-      description: 'Air temperature reached 36.4°C exceeding temp_open threshold (35.0°C). Louver open command issued.',
-      created_at: new Date(Date.now() - 1000 * 60 * 18).toISOString(),
-      resolved_at: new Date(Date.now() - 1000 * 60 * 6).toISOString(),
-      status: 'RESOLVED',
-    },
-    {
-      alert_id: 'ALT_1731575400',
-      type: 'SOIL_DRY',
-      severity: 'INFO',
-      sensor: 'Potentiometer_Soil',
-      description: 'Soil moisture dropped to 24.2% (Threshold: 25.0%). Irrigation advised.',
-      created_at: new Date(Date.now() - 1000 * 60 * 120).toISOString(),
-      resolved_at: new Date(Date.now() - 1000 * 60 * 95).toISOString(),
-      status: 'RESOLVED',
-    },
-  ];
+  const loadAlerts = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const items = await greenhouseApi.getAlerts();
+      setAlerts(items);
+    } catch {
+      setAlerts(state.active_alerts);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [state.active_alerts]);
 
-  const allAlerts: AlertItem[] = [...state.active_alerts, ...sampleAlerts];
+  useEffect(() => {
+    loadAlerts();
+  }, [loadAlerts]);
 
-  const filteredAlerts = allAlerts.filter((a) => {
+  const handleAck = async (alertId: string) => {
+    await acknowledgeAlert(alertId);
+    await loadAlerts();
+  };
+
+  const filteredAlerts = alerts.filter((a) => {
     if (filter === 'ACTIVE') return a.status === 'ACTIVE';
     if (filter === 'RESOLVED') return a.status === 'RESOLVED';
     return true;
@@ -62,7 +60,6 @@ export const AlertCenter: React.FC = () => {
           </p>
         </div>
 
-        {/* Filter Buttons */}
         <div className="flex items-center space-x-2">
           {(['ALL', 'ACTIVE', 'RESOLVED'] as const).map((f) => (
             <button
@@ -77,10 +74,17 @@ export const AlertCenter: React.FC = () => {
               {f}
             </button>
           ))}
+          <button
+            onClick={loadAlerts}
+            className="p-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200"
+            title="Refresh Alerts"
+          >
+            <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+          </button>
         </div>
       </div>
 
-      {/* Alerts Table / Feed */}
+      {/* Alerts Feed */}
       <div className="space-y-3">
         {filteredAlerts.length === 0 ? (
           <div className="bg-slate-900/60 rounded-2xl border border-slate-800 p-12 text-center space-y-3">
@@ -124,11 +128,10 @@ export const AlertCenter: React.FC = () => {
                 </div>
               </div>
 
-              {/* Action Button */}
               <div>
                 {alert.status === 'ACTIVE' ? (
                   <button
-                    onClick={() => acknowledgeAlert(alert.alert_id)}
+                    onClick={() => handleAck(alert.alert_id)}
                     className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-mono text-xs font-bold transition-all shadow-md shadow-emerald-500/20"
                   >
                     <Check className="w-3.5 h-3.5" />

@@ -1,113 +1,88 @@
-"""Digital Twin, equipment control, history, and alerts endpoints."""
+"""Digital Twin, equipment control, history, alerts, and SSE stream endpoints."""
 
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, Field
+import asyncio
+from datetime import datetime, timedelta, timezone
+import json
+from typing import Any, AsyncGenerator, Dict, List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
 
-from backend.app.core.config import settings
+from backend.app.control.arbiter import SimulationIsolationError
 from backend.app.core.logging import logger
+from backend.app.schemas.control import ControlRequest, ModeRequest
+from backend.app.services.greenhouse_service import GreenhouseService, get_greenhouse_service
 
 router = APIRouter(prefix="/greenhouse", tags=["Digital Twin & Equipment Control"])
 
-# In-memory reactive state holding authoritative digital twin metrics
-current_twin_state: Dict[str, Any] = {
-    "greenhouse_id": settings.GREENHOUSE_ID,
-    "temperature": 28.5,
-    "air_humidity": 64.2,
-    "soil_moisture": 55.0,
-    "light_intensity": 850.0,
-    "ventilation": {
-        "requested_angle": 0,
-        "confirmed_angle": 0,
-        "status": "IDLE",
-    },
-    "mode": "AUTOMATIC",
-    "connection_status": "ONLINE",
-    "last_sync": datetime.now(timezone.utc).isoformat(),
-    "active_alerts": [],
-    "predictions": {
-        "temperature_plus_15m": 29.8,
-        "temperature_plus_30m": 31.4,
-        "humidity_plus_15m": 62.0,
-        "humidity_plus_30m": 59.5,
-        "model_version": "rf_microclimate_v1.2.0",
-        "trained_on": "synthetic",
-        "sample_count": 8640,
-        "is_synthetic": True,
-        "generated_at": datetime.now(timezone.utc).isoformat(),
-    },
-}
-
-active_alerts_store: List[Dict[str, Any]] = []
-control_command_history: List[Dict[str, Any]] = []
-
-
-class ControlRequest(BaseModel):
-    target_angle: int = Field(ge=0, le=90, description="Target angle between 0 and 90 degrees")
-
-
-class ModeRequest(BaseModel):
-    mode: str = Field(description="AUTOMATIC | MANUAL | SIMULATION")
-
 
 @router.get("/state", summary="Current Digital Twin State")
-async def get_twin_state() -> Dict[str, Any]:
+async def get_twin_state(
+    service: GreenhouseService = Depends(get_greenhouse_service),
+) -> Dict[str, Any]:
     """Return the authoritative, synchronized digital twin state."""
-    current_twin_state["last_sync"] = datetime.now(timezone.utc).isoformat()
-    return current_twin_state
+    await service.refresh_liveness()
+    return service.twin.state.model_dump(mode="json")
 
 
 @router.post("/control", summary="Dispatch Actuator Command")
-async def send_control_command(payload: ControlRequest) -> Dict[str, Any]:
+async def send_control_command(
+    payload: ControlRequest,
+    service: GreenhouseService = Depends(get_greenhouse_service),
+) -> Dict[str, Any]:
     """Arbiter evaluates and dispatches physical servo actuation command."""
-    if current_twin_state["mode"] == "SIMULATION":
-        raise HTTPException(
-            status_code=403,
-            detail="SIMULATION MODE: Direct physical command creation is strictly prohibited.",
-        )
+    try:
+        cmd = await service.dispatch_manual_command(payload.target_angle)
+    except SimulationIsolationError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
-    cmd_id = f"CMD_{int(datetime.now(timezone.utc).timestamp())}"
-    current_twin_state["ventilation"]["requested_angle"] = payload.target_angle
-    current_twin_state["ventilation"]["status"] = "PENDING"
-
-    # In mock transport, auto-confirm after 1 second simulated physical transition
-    current_twin_state["ventilation"]["confirmed_angle"] = payload.target_angle
-    current_twin_state["ventilation"]["status"] = "ACKNOWLEDGED"
-
-    cmd_record = {
-        "command_id": cmd_id,
-        "target_angle": payload.target_angle,
-        "created_at": datetime.now(timezone.utc).isoformat(),
-        "status": "ACKNOWLEDGED",
+    logger.info("Control command %s dispatched: target_angle=%d°", cmd.command_id, cmd.target_angle)
+    return {
+        "command_id": cmd.command_id,
+        "status": service.twin.state.ventilation.status,
+        "angle": cmd.target_angle,
     }
-    control_command_history.append(cmd_record)
-    logger.info("Control command %s executed: target_angle=%d°", cmd_id, payload.target_angle)
-
-    return {"command_id": cmd_id, "status": "ACKNOWLEDGED", "angle": payload.target_angle}
 
 
 @router.post("/mode", summary="Switch Operating Mode")
-async def set_operating_mode(payload: ModeRequest) -> Dict[str, Any]:
+async def set_operating_mode(
+    payload: ModeRequest,
+    service: GreenhouseService = Depends(get_greenhouse_service),
+) -> Dict[str, Any]:
     """Switch operating mode between AUTOMATIC, MANUAL, and SIMULATION."""
-    valid_modes = ("AUTOMATIC", "MANUAL", "SIMULATION")
-    mode_upper = payload.mode.upper()
-    if mode_upper not in valid_modes:
-        raise HTTPException(status_code=400, detail=f"Invalid mode. Choose from {valid_modes}")
-
-    current_twin_state["mode"] = mode_upper
-    logger.info("Operating mode changed to %s", mode_upper)
-    return {"mode": mode_upper, "status": "SWITCHED"}
+    mode = service.twin.set_mode(payload.mode)
+    logger.info("Operating mode changed to %s", mode)
+    return {"mode": mode, "status": "SWITCHED"}
 
 
 @router.get("/history", summary="Telemetry Time Series Archive")
 async def get_telemetry_history(
-    range: str = Query(default="24h", description="Time window (1h, 6h, 24h, 7d)")
+    range: str = Query(default="24h", description="Time window (1h, 6h, 24h, 7d)"),
+    service: GreenhouseService = Depends(get_greenhouse_service),
 ) -> List[Dict[str, Any]]:
-    """Return historical time series data points."""
+    """Return historical time series data points from repository or synthetic baseline."""
+    window_hours = {"1h": 1, "6h": 6, "24h": 24, "7d": 168}.get(range, 24)
+    since = datetime.now(timezone.utc) - timedelta(hours=window_hours)
+    rows = service.repository.get_readings(service.twin.state.greenhouse_id, since=since, limit=200)
+    if rows:
+        return [
+            {
+                "timestamp": item["timestamp"].strftime("%H:%M:%S")
+                if isinstance(item["timestamp"], datetime)
+                else str(item["timestamp"]),
+                "temperature": item["temperature"],
+                "air_humidity": item["air_humidity"],
+                "soil_moisture": item["soil_humidity"],
+                "light_intensity": item["light_intensity"],
+                "ventilation_angle": item["ventilation_angle"],
+            }
+            for item in rows
+        ]
+
+    # Fallback baseline series when no readings have been ingested yet
     now = datetime.now(timezone.utc).timestamp()
     points = []
-    # Generate 24 historical points
     for i in range(24, 0, -1):
         ts = datetime.fromtimestamp(now - i * 3600, tz=timezone.utc)
         points.append({
@@ -121,18 +96,87 @@ async def get_telemetry_history(
     return points
 
 
+@router.get("/commands", summary="Command Lifecycle Log")
+async def get_command_history(
+    limit: int = Query(default=25, ge=1, le=200),
+    service: GreenhouseService = Depends(get_greenhouse_service),
+) -> List[Dict[str, Any]]:
+    """Return recent actuator command history from persistence repository."""
+    rows = service.repository.get_command_history(service.twin.state.greenhouse_id, limit=limit)
+    serialized: List[Dict[str, Any]] = []
+    for row in rows:
+        item = dict(row)
+        for key in ("timestamp", "expires_at", "acked_at"):
+            val = item.get(key)
+            if isinstance(val, datetime):
+                item[key] = val.isoformat()
+        serialized.append(item)
+    return serialized
+
+
+@router.get("/stream", summary="Live Twin State SSE Stream")
+async def stream_twin_state(
+    request: Request,
+    max_events: Optional[int] = Query(default=None, ge=1, description="Optional cap on emitted events (used in tests)."),
+    service: GreenhouseService = Depends(get_greenhouse_service),
+) -> StreamingResponse:
+    """Server-Sent Events (SSE) stream pushing authoritative TwinState updates."""
+
+    async def event_generator() -> AsyncGenerator[str, None]:
+        last_payload: Optional[str] = None
+        emitted = 0
+        idle_ticks = 0
+
+        while True:
+            if await request.is_disconnected():
+                break
+
+            await service.refresh_liveness()
+            payload_json = json.dumps(service.twin.state.model_dump(mode="json"))
+
+            if payload_json != last_payload:
+                last_payload = payload_json
+                idle_ticks = 0
+                emitted += 1
+                yield f"event: twin_state\ndata: {payload_json}\n\n"
+                if max_events is not None and emitted >= max_events:
+                    break
+            else:
+                idle_ticks += 1
+                if idle_ticks >= 15:
+                    idle_ticks = 0
+                    yield ": keepalive\n\n"
+
+            await asyncio.sleep(1.0)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
 @router.get("/alerts", summary="Active & Historical Alerts")
-async def get_alerts() -> List[Dict[str, Any]]:
+async def get_alerts(
+    service: GreenhouseService = Depends(get_greenhouse_service),
+) -> List[Dict[str, Any]]:
     """Return list of current active alerts and recent audit history."""
-    return active_alerts_store
+    await service.refresh_liveness()
+    return [alert.model_dump(mode="json") for alert in service.alerts.get_all_alerts()]
 
 
 @router.post("/alerts/{alert_id}/acknowledge", summary="Acknowledge Alert")
-async def acknowledge_alert(alert_id: str) -> Dict[str, str]:
+async def acknowledge_alert(
+    alert_id: str,
+    service: GreenhouseService = Depends(get_greenhouse_service),
+) -> Dict[str, str]:
     """Mark an active alert as operator acknowledged."""
-    for alert in active_alerts_store:
-        if alert.get("alert_id") == alert_id:
-            alert["status"] = "RESOLVED"
-            alert["resolved_at"] = datetime.now(timezone.utc).isoformat()
-            return {"status": "ACKNOWLEDGED", "alert_id": alert_id}
+    resolved = service.alerts.acknowledge_alert(alert_id)
+    if resolved is not None:
+        service.twin.sync_alerts(service.alerts.get_active_alerts())
+        return {"status": "ACKNOWLEDGED", "alert_id": alert_id}
     return {"status": "NOT_FOUND", "alert_id": alert_id}

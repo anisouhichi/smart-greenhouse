@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useTwin } from '../context/TwinContext';
+import { greenhouseApi } from '../services/api';
 import { FlaskConical, AlertTriangle, RotateCcw, Flame, Snowflake, Droplet } from 'lucide-react';
 import { Greenhouse2D } from '../components/twin/Greenhouse2D';
 import { TwinState } from '../types/greenhouse';
@@ -12,47 +13,70 @@ export const SimulationLab: React.FC = () => {
     ...physicalState,
     mode: 'SIMULATION',
   });
-
   const [activeScenarioName, setActiveScenarioName] = useState<string>('Normal Baseline');
+  const [decisionNote, setDecisionNote] = useState<string>('Detached sandbox initialized from twin snapshot.');
 
-  // Scenario Injections
-  const applyHeatwave = () => {
-    setActiveScenarioName('Extreme Summer Heatwave (+10°C)');
-    setSimState((prev) => ({
-      ...prev,
-      temperature: 39.5,
-      air_humidity: 42.0,
-      light_intensity: 1200.0,
-      ventilation: {
-        requested_angle: 90,
-        confirmed_angle: 90,
-        status: 'ACKNOWLEDGED',
+  const runBackendScenario = async (
+    label: string,
+    payload: { temperature_override?: number; humidity_override?: number; solar_radiation_factor?: number },
+    fallbackPatch: Partial<TwinState>,
+  ) => {
+    setActiveScenarioName(label);
+    try {
+      const res = await greenhouseApi.injectSimulationScenario(payload);
+      setSimState({
+        ...res.simulated_state,
+        ...fallbackPatch,
+        temperature: res.simulated_state.temperature,
+        air_humidity: res.simulated_state.air_humidity,
+        light_intensity: res.simulated_state.light_intensity,
+        ventilation: res.simulated_state.ventilation,
+        mode: 'SIMULATION',
+      });
+      setDecisionNote(
+        `Arbiter Sandbox Decision: ${res.hysteresis_decision.reason} (would_actuate=${String(
+          res.hysteresis_decision.would_actuate,
+        )}, target=${res.hysteresis_decision.target_angle}°)`
+      );
+    } catch {
+      setSimState((prev) => ({
+        ...prev,
+        ...fallbackPatch,
+        mode: 'SIMULATION',
+      }));
+      setDecisionNote('Offline local sandbox preview (backend unreachable; zero commands dispatched).');
+    }
+  };
+
+  const applyHeatwave = () =>
+    runBackendScenario(
+      'Extreme Summer Heatwave (39.5°C)',
+      { temperature_override: 39.5, humidity_override: 42.0, solar_radiation_factor: 1.4 },
+      {
+        temperature: 39.5,
+        air_humidity: 42.0,
+        light_intensity: 1200.0,
+        ventilation: { requested_angle: 90, confirmed_angle: 90, status: 'ACKNOWLEDGED' },
       },
-    }));
-  };
+    );
 
-  const applyDrought = () => {
-    setActiveScenarioName('Soil Dehydration & Drought');
-    setSimState((prev) => ({
-      ...prev,
-      soil_moisture: 14.5,
-      temperature: 34.0,
-    }));
-  };
+  const applyDrought = () =>
+    runBackendScenario(
+      'Soil Dehydration & Drought (34.0°C)',
+      { temperature_override: 34.0, humidity_override: 32.0 },
+      { soil_moisture: 14.5, temperature: 34.0, air_humidity: 32.0 },
+    );
 
-  const applyColdSnap = () => {
-    setActiveScenarioName('Frost & Cold Snap');
-    setSimState((prev) => ({
-      ...prev,
-      temperature: 14.2,
-      air_humidity: 88.0,
-      ventilation: {
-        requested_angle: 0,
-        confirmed_angle: 0,
-        status: 'ACKNOWLEDGED',
+  const applyColdSnap = () =>
+    runBackendScenario(
+      'Frost & Cold Snap (14.2°C)',
+      { temperature_override: 14.2, humidity_override: 88.0, solar_radiation_factor: 0.3 },
+      {
+        temperature: 14.2,
+        air_humidity: 88.0,
+        ventilation: { requested_angle: 0, confirmed_angle: 0, status: 'ACKNOWLEDGED' },
       },
-    }));
-  };
+    );
 
   const resetToPhysical = () => {
     setActiveScenarioName('Normal Baseline (Cloned from Physical)');
@@ -60,12 +84,13 @@ export const SimulationLab: React.FC = () => {
       ...physicalState,
       mode: 'SIMULATION',
     });
+    setDecisionNote('Sandbox reset to cloned live twin snapshot.');
   };
 
   return (
     <div className="space-y-6">
       {/* Prominent Safety Isolation Banner */}
-      <div className="bg-amber-500/20 border-2 border-amber-500/50 rounded-2xl p-4 flex items-center justify-between shadow-lg shadow-amber-500/10">
+      <div className="bg-amber-500/20 border-2 border-amber-500/50 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg shadow-amber-500/10">
         <div className="flex items-center space-x-3">
           <AlertTriangle className="w-6 h-6 text-amber-400 shrink-0 animate-bounce" />
           <div>
@@ -85,7 +110,7 @@ export const SimulationLab: React.FC = () => {
 
       {/* Scenario Injection Bar */}
       <div className="bg-slate-900/80 rounded-2xl border border-slate-800 p-5 space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <h4 className="text-sm font-bold font-mono text-slate-200 flex items-center space-x-2">
             <FlaskConical className="w-4 h-4 text-emerald-400" />
             <span>Preset Stress Scenarios</span>
@@ -127,6 +152,10 @@ export const SimulationLab: React.FC = () => {
             <RotateCcw className="w-4 h-4 text-slate-400" />
             <span>Reset to Live</span>
           </button>
+        </div>
+
+        <div className="text-xs font-mono text-slate-400 bg-slate-950/60 p-3 rounded-xl border border-slate-800">
+          {decisionNote}
         </div>
       </div>
 

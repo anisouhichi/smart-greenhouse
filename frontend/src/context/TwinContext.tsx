@@ -1,11 +1,10 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import {
-  TwinState,
-  OperatingMode,
-} from '../types/greenhouse';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import axios from 'axios';
+import { TwinState, OperatingMode } from '../types/greenhouse';
 import { greenhouseApi } from '../services/api';
 
-// Initial realistic baseline state
+export type StreamMode = 'SSE' | 'POLLING' | 'DISCONNECTED';
+
 const DEFAULT_STATE: TwinState = {
   greenhouse_id: 'GH_001',
   temperature: 28.5,
@@ -18,28 +17,20 @@ const DEFAULT_STATE: TwinState = {
     status: 'IDLE',
   },
   mode: 'AUTOMATIC',
-  connection_status: 'ONLINE',
+  connection_status: 'OFFLINE',
   last_sync: new Date().toISOString(),
   active_alerts: [],
-  predictions: {
-    temperature_plus_15m: 29.8,
-    temperature_plus_30m: 31.4,
-    humidity_plus_15m: 62.0,
-    humidity_plus_30m: 59.5,
-    model_version: 'rf_microclimate_v1.2.0',
-    trained_on: 'synthetic',
-    sample_count: 8640,
-    is_synthetic: true,
-    generated_at: new Date().toISOString(),
-  },
+  predictions: null,
 };
 
 interface TwinContextType {
   state: TwinState;
   isBackendConnected: boolean;
+  streamMode: StreamMode;
   secondsSinceLastSync: number;
   isLoading: boolean;
   error: string | null;
+  clearError: () => void;
   setMode: (mode: OperatingMode) => Promise<void>;
   sendControlCommand: (angle: number) => Promise<void>;
   acknowledgeAlert: (alertId: string) => Promise<void>;
@@ -48,23 +39,37 @@ interface TwinContextType {
 
 const TwinContext = createContext<TwinContextType | undefined>(undefined);
 
+function extractErrorMessage(err: unknown, fallback: string): string {
+  if (axios.isAxiosError(err)) {
+    const detail = (err.response?.data as { detail?: string } | undefined)?.detail;
+    return detail || err.message || fallback;
+  }
+  return err instanceof Error ? err.message : fallback;
+}
+
 export const TwinProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<TwinState>(DEFAULT_STATE);
   const [isBackendConnected, setIsBackendConnected] = useState<boolean>(false);
+  const [streamMode, setStreamMode] = useState<StreamMode>('DISCONNECTED');
   const [secondsSinceLastSync, setSecondsSinceLastSync] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Synchronization routine
+  const eventSourceRef = useRef<EventSource | null>(null);
+  const sseConnectedRef = useRef<boolean>(false);
+
   const syncState = useCallback(async () => {
     try {
       const data = await greenhouseApi.getTwinState();
       setState(data);
       setIsBackendConnected(true);
+      if (!sseConnectedRef.current) {
+        setStreamMode('POLLING');
+      }
       setError(null);
     } catch {
-      // Backend not reached or offline
       setIsBackendConnected(false);
+      setStreamMode('DISCONNECTED');
       setState((prev) => ({
         ...prev,
         connection_status: 'OFFLINE',
@@ -74,14 +79,62 @@ export const TwinProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
-  // Polling timer (3 seconds)
+  // Primary SSE stream with automatic polling fallback when EventSource drops or is unavailable
   useEffect(() => {
     syncState();
-    const pollInterval = setInterval(syncState, 3000);
-    return () => clearInterval(pollInterval);
+
+    const connectSSE = () => {
+      if (typeof EventSource === 'undefined') {
+        setStreamMode('POLLING');
+        return;
+      }
+
+      const es = new EventSource('/api/v1/greenhouse/stream');
+      eventSourceRef.current = es;
+
+      es.addEventListener('twin_state', (event: MessageEvent<string>) => {
+        try {
+          const parsed = JSON.parse(event.data) as TwinState;
+          sseConnectedRef.current = true;
+          setState(parsed);
+          setIsBackendConnected(true);
+          setStreamMode('SSE');
+          setIsLoading(false);
+          setError(null);
+        } catch {
+          // Ignore malformed SSE frame
+        }
+      });
+
+      es.onerror = () => {
+        sseConnectedRef.current = false;
+        setIsBackendConnected(false);
+        setStreamMode('DISCONNECTED');
+        setState((prev) => ({
+          ...prev,
+          connection_status: 'OFFLINE',
+        }));
+      };
+    };
+
+    connectSSE();
+
+    const pollInterval = setInterval(() => {
+      if (!sseConnectedRef.current) {
+        syncState();
+      }
+    }, 3000);
+
+    return () => {
+      clearInterval(pollInterval);
+      if (eventSourceRef.current) {
+        eventSourceRef.current.close();
+        eventSourceRef.current = null;
+      }
+      sseConnectedRef.current = false;
+    };
   }, [syncState]);
 
-  // Update seconds counter since last successful timestamp
   useEffect(() => {
     const timer = setInterval(() => {
       if (state.last_sync) {
@@ -92,47 +145,36 @@ export const TwinProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => clearInterval(timer);
   }, [state.last_sync]);
 
-  // Actions
   const handleSetMode = async (newMode: OperatingMode) => {
     try {
-      if (isBackendConnected) {
-        await greenhouseApi.setMode(newMode);
-      }
+      setError(null);
+      await greenhouseApi.setMode(newMode);
       setState((prev) => ({ ...prev, mode: newMode }));
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to switch mode');
+      setError(extractErrorMessage(err, 'Failed to switch operating mode'));
     }
   };
 
   const handleSendControl = async (angle: number) => {
     try {
-      if (isBackendConnected) {
-        await greenhouseApi.sendControlCommand(angle);
-      }
-      setState((prev) => ({
-        ...prev,
-        ventilation: {
-          requested_angle: angle,
-          confirmed_angle: prev.ventilation.confirmed_angle,
-          status: 'PENDING',
-        },
-      }));
+      setError(null);
+      await greenhouseApi.sendControlCommand(angle);
+      await syncState();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Command dispatch failed');
+      setError(extractErrorMessage(err, 'Command dispatch failed'));
     }
   };
 
   const handleAcknowledgeAlert = async (alertId: string) => {
     try {
-      if (isBackendConnected) {
-        await greenhouseApi.acknowledgeAlert(alertId);
-      }
+      setError(null);
+      await greenhouseApi.acknowledgeAlert(alertId);
       setState((prev) => ({
         ...prev,
         active_alerts: prev.active_alerts.filter((a) => a.alert_id !== alertId),
       }));
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to acknowledge alert');
+      setError(extractErrorMessage(err, 'Failed to acknowledge alert'));
     }
   };
 
@@ -141,9 +183,11 @@ export const TwinProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         state,
         isBackendConnected,
+        streamMode,
         secondsSinceLastSync,
         isLoading,
         error,
+        clearError: () => setError(null),
         setMode: handleSetMode,
         sendControlCommand: handleSendControl,
         acknowledgeAlert: handleAcknowledgeAlert,

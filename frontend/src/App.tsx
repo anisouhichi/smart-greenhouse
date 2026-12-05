@@ -17,9 +17,9 @@ export const App: React.FC = () => {
       <TwinProvider>
         <div className="min-h-screen bg-slate-950 flex flex-col font-sans selection:bg-emerald-500 selection:text-slate-950">
           <Navbar />
-          <div className="flex-1 flex overflow-hidden">
+          <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
             <Sidebar />
-            <main className="flex-1 overflow-y-auto p-6 md:p-8 bg-slate-950/40">
+            <main className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 bg-slate-950/40">
               <div className="max-w-7xl mx-auto">
                 <Routes>
                   <Route path="/" element={<Overview />} />

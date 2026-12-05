@@ -11,6 +11,7 @@ from fastapi.responses import RedirectResponse, FileResponse
 from backend.app.core.config import settings
 from backend.app.core.logging import logger
 from backend.app.api.v1.router import api_router
+from backend.app.services.greenhouse_service import get_greenhouse_service
 
 
 @asynccontextmanager
@@ -23,7 +24,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         settings.APP_ENV,
         settings.DEVICE_TRANSPORT_MODE,
     )
+    service = get_greenhouse_service()
+    await service.transport.start()
     yield
+    await service.transport.stop()
+    service.repository.close()
     logger.info("Shutting down %s gracefully...", settings.APP_NAME)
 
 

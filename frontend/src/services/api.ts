@@ -6,6 +6,8 @@ import {
   AlertItem,
   PredictionsPayload,
   AnomalyItem,
+  CommandHistoryItem,
+  SimulationScenarioResponse,
 } from '../types/greenhouse';
 
 const API_BASE = '/api/v1';
@@ -36,6 +38,14 @@ export const greenhouseApi = {
   // Dispatch manual actuator command
   async sendControlCommand(targetAngle: number): Promise<{ command_id: string; status: string }> {
     const response = await apiClient.post('/greenhouse/control', { target_angle: targetAngle });
+    return response.data;
+  },
+
+  // Command lifecycle history
+  async getCommandHistory(limit: number = 25): Promise<CommandHistoryItem[]> {
+    const response = await apiClient.get<CommandHistoryItem[]>('/greenhouse/commands', {
+      params: { limit },
+    });
     return response.data;
   },
 
@@ -71,8 +81,8 @@ export const greenhouseApi = {
     temperature_override?: number;
     humidity_override?: number;
     solar_radiation_factor?: number;
-  }): Promise<{ status: string; applied_scenario: typeof scenario }> {
-    const response = await apiClient.post('/simulation/scenario', scenario);
+  }): Promise<SimulationScenarioResponse> {
+    const response = await apiClient.post<SimulationScenarioResponse>('/simulation/scenario', scenario);
     return response.data;
   },
 };

@@ -3,7 +3,7 @@ import { useTwin } from '../../context/TwinContext';
 import { WifiOff, AlertTriangle, ShieldCheck } from 'lucide-react';
 
 export const Navbar: React.FC = () => {
-  const { state, isBackendConnected, secondsSinceLastSync } = useTwin();
+  const { state, isBackendConnected, streamMode, secondsSinceLastSync } = useTwin();
 
   const getStatusBadge = () => {
     if (!isBackendConnected || state.connection_status === 'OFFLINE') {
@@ -42,31 +42,36 @@ export const Navbar: React.FC = () => {
   };
 
   return (
-    <header className="h-16 border-b border-slate-800 bg-slate-900/90 backdrop-blur-md px-6 flex items-center justify-between sticky top-0 z-40">
+    <header className="min-h-16 border-b border-slate-800 bg-slate-900/90 backdrop-blur-md px-3 sm:px-6 py-2 flex items-center justify-between gap-2 sticky top-0 z-40">
       {/* Title & Branding */}
-      <div className="flex items-center space-x-3">
-        <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center shadow-lg shadow-emerald-500/20 text-xl">
+      <div className="flex items-center space-x-2.5 sm:space-x-3 min-w-0">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center shadow-lg shadow-emerald-500/20 text-lg sm:text-xl shrink-0">
           🌱
         </div>
-        <div>
+        <div className="min-w-0">
           <div className="flex items-center space-x-2">
-            <h1 className="text-base font-bold text-slate-100 tracking-wide font-mono">
+            <h1 className="text-sm sm:text-base font-bold text-slate-100 tracking-wide font-mono truncate">
               SMART GREENHOUSE
             </h1>
-            <span className="text-[10px] font-semibold bg-slate-800 text-slate-400 px-1.5 py-0.5 rounded border border-slate-700">
+            <span className="hidden sm:inline-block text-[10px] font-semibold bg-slate-800 text-slate-400 px-1.5 py-0.5 rounded border border-slate-700">
               TWIN V1.0
             </span>
           </div>
-          <p className="text-xs text-slate-400 font-mono">ID: {state.greenhouse_id}</p>
+          <p className="text-[11px] sm:text-xs text-slate-400 font-mono">ID: {state.greenhouse_id}</p>
         </div>
       </div>
 
       {/* Right System Indicators */}
-      <div className="flex items-center space-x-4">
+      <div className="flex items-center space-x-2 sm:space-x-4 shrink-0">
         {/* Sync freshness */}
         <div className="text-right hidden sm:block">
           <div className="text-xs font-mono text-slate-300">
-            {secondsSinceLastSync < 3 ? 'Live Sync' : `Updated ${secondsSinceLastSync}s ago`}
+            {streamMode === 'SSE'
+              ? 'SSE Live Stream'
+              : streamMode === 'POLLING'
+              ? 'Polling Fallback'
+              : 'Disconnected'}{' '}
+            · {secondsSinceLastSync < 3 ? 'Just now' : `${secondsSinceLastSync}s ago`}
           </div>
           <div className="text-[10px] text-slate-500 font-mono">
             {new Date(state.last_sync).toLocaleTimeString()}
